@@ -1,34 +1,40 @@
-param([string]$SourceRoot=(Split-Path $PSScriptRoot -Parent))
-$ErrorActionPreference='Stop'
-$root=Join-Path ([IO.Path]::GetTempPath()) ('ssh-menu-tests-'+[guid]::NewGuid().ToString('N'))
-$repo=Join-Path $root 'repo';$remote=Join-Path $root 'remote.git'
-New-Item -ItemType Directory -Path (Join-Path $repo 'Functions'),(Join-Path $repo 'SSH'),(Join-Path $root 'journal') -Force | Out-Null
-Copy-Item (Join-Path $SourceRoot 'SSH/keys.json') (Join-Path $repo 'SSH/keys.json')
-Set-Content (Join-Path $repo 'SSH/roaming.conf') 'Host *'
-$source=Get-Content (Join-Path $SourceRoot 'Functions/Manage-RoamingSsh.ps1') -Raw
-$source=$source.Replace("Join-Path `$HOME '.ssh/roaming-wizard'",("'"+(Join-Path $root 'journal').Replace("'","''")+"'"))
-Set-Content (Join-Path $repo 'Functions/Manage-RoamingSsh.ps1') $source -Encoding utf8
-function Git-Test([string[]]$Arguments){& git -C $repo @Arguments 2>&1 | Out-Null;if($LASTEXITCODE){throw ('Fixture git failed: '+($Arguments -join ' '))}}
-& git init --bare $remote 2>&1 | Out-Null
-Git-Test @('init','-b','main');Git-Test @('config','user.name','Wizard Tests');Git-Test @('config','user.email','tests@example.invalid')
-Git-Test @('add','.');Git-Test @('commit','-m','fixture');Git-Test @('remote','add','origin',$remote);Git-Test @('push','-u','origin','main')
-. (Join-Path $SourceRoot 'Functions/RoamingSshKeys.ps1')
-. (Join-Path $repo 'Functions/Manage-RoamingSsh.ps1')
-function Add-RoamingSshKey {param($RegisteredKeys) [pscustomobject]@{Name='Backup';FileName='id_roaming_backup';PublicLabel='Backup';Fingerprint=('SHA256:'+('A'*43))}}
-$answers=New-Object 'System.Collections.Generic.Queue[string]'
-foreach($answer in @('5','4','YES','6','Q')){$answers.Enqueue($answer)}
-function Read-Host {param($Prompt) if(-not $answers.Count){throw ('Unexpected prompt: '+$Prompt)};$answers.Dequeue()}
-$log=@(Manage-RoamingSsh 6>&1 | ForEach-Object ToString)
-if(-not ($log -contains '[1] Add/edit server') -or -not ($log -contains '[5] Add a key (enroll or recover)')){throw 'Vertical menu missing'}
-if(@($log | Where-Object {$_ -match '\[1\].*\[2\]'}).Count){throw 'Horizontal menu remains'}
-if(@($log | Where-Object {$_ -like 'STOPPED:*'}).Count){throw ($log -join "`n")}
-$keys=@(Get-RoamingSshKeys (Join-Path $repo 'SSH/keys.json'))
-if($keys.Count -ne 3 -or $keys[2].Name -ne 'Backup'){throw 'Key registration not saved'}
-$changed=@(& git -C $repo diff HEAD~1 HEAD --name-only)
-if($changed.Count -ne 1 -or $changed[0] -ne 'SSH/keys.json'){throw 'Publish included wrong files'}
-$local=& git -C $repo rev-parse HEAD
-$published=(& git -C $repo ls-remote origin refs/heads/main) -split '\s+'
-if($local -ne $published[0]){throw 'Publish did not reach fixture remote'}
-if(@(Get-ChildItem (Join-Path $root 'journal') -Filter '*.json' | Where-Object Name -notlike 'keys-*').Count){throw 'Completed journal not cleared'}
-'PASS: vertical menu, add-key integration, registry-only publish, exact-file scope, remote verification and journal cleanup'
-'Fixture: '+$root
+. "$PSScriptRoot/SshFixture.ps1"
+Answer @('','','','','RDC','Router','','1','Roaming','YES','','Q')
+Edit-Destination -Alias 'router' -Address '192.0.2.10' -User 'tech' -Port 2222
+$router=Find-Destination router
+Assert ($router.Port -eq 2222 -and $router.Auth -eq 'Password' -and $router.Group -eq 'RDC') 'Quick add accepts provided properties'
+Assert ($answers.Count -eq 1) 'No hardware prompts for password destinations'
+Invoke-SshManager
+Answer @('YES')
+Publish-SshChanges
+Assert ((Invoke-ProfileGit @('diff','HEAD~1','HEAD','--name-only')) -eq 'SSH/destinations.conf') 'Standard host publish only includes destinations'
+Answer @('K','1','nfc','q','q')
+Invoke-SshManager
+Assert ((Get-DefaultRole) -eq 'nfc') 'Key menu sets workstation preference'
+Answer @('K','2','NanoC','q','q')
+function Initialize-RoamingSsh {param($ImportKey) $script:imported=$ImportKey}
+Invoke-SshManager
+Assert ($imported -eq 'NanoC') 'Key import menu'
+# Synthetic fourth registry entry and public blob. No device required.
+function Add-RoamingSshKey {
+    param($RegisteredKeys)
+    $p=(Get-KeyPublicLine $RegisteredKeys[0]).Split(' ')
+    $blob=[Convert]::FromBase64String($p[1])
+    $blob[40]=$blob[40] -bxor 1
+    $fp='SHA256:'+([Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData($blob))).TrimEnd('=')
+    Set-AtomicText "$sshDir/id_fixture.pub" "$($p[0]) $([Convert]::ToBase64String($blob)) mock"
+    Set-AtomicText "$sshDir/id_fixture" 'test'
+    [pscustomobject]@{Name='NanoC';FileName='id_fixture';PublicLabel='mock';Fingerprint=$fp}
+}
+Answer @('field','n')
+Register-SshKey
+Assert (@(Get-SshRole).Count -eq 4 -and (Test-Path "$shared/PublicKeys/NanoC.pub")) 'New role and public key added together'
+Answer @('YES')
+Publish-SshChanges
+$changed=(Invoke-ProfileGit @('diff','HEAD~1','HEAD','--name-only')) -split '\n'
+Assert ($changed.Count -eq 2 -and 'SSH/PublicKeys/NanoC.pub' -in $changed -and 'SSH/keys.json' -in $changed) 'New public file and registry only'
+Set-Assignment $first @((Get-SshRole | Where-Object Role -eq field)) Verified
+Answer @('office','NanoC','Replace')
+Update-KeyStatus Replace
+Assert ((Get-SshRole | Where-Object {$_.Role -eq 'office' -and $_.Status -eq 'Active'}).Name -eq 'NanoC') 'Replacement preserves stable role'
+Assert ((Get-DefaultRole) -eq 'nfc') 'Other roles unchanged'

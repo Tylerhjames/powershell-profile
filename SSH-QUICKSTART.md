@@ -1,66 +1,37 @@
-# YubiKey SSH — quick guide
+# SSH quick start
 
-**Key = your identity. Server = who is allowed in. Profile = connection shortcuts.**
+Open a new PowerShell 7 tab after updating the profile. Run `tech` and choose **SSH Connection Manager**, or use `Manage-RoamingSsh`.
 
-The YubiKey holds the signing secret. Each computer needs a local identity file
-that points to it. Each server needs the matching **public** key for your login account.
-Git syncs shortcuts and setup helpers—not private identity files or PINs.
+| Command | Use |
+| --- | --- |
+| `sshmenu` or `sshmenu core` | Browse and connect, optionally with a filter |
+| `Add-SshDestination` | Add a destination. Enter accepts a suggested value |
+| `ssh core1` | Use this computer's preferred key |
+| `ssh -P nfc core1` | Use the portable backup for this command |
+| `ssh -P office core2` | Use the office key for this command |
+| `ssh -P laptop core1` | Use the laptop key for this command |
+| `scp -o Tag=nfc .\report.txt core1:/tmp/` | Copy with the backup key |
+| `sftp -o Tag=nfc core1` | Start SFTP with the backup key |
+| `Set-SshWorkstationKey office` | Change this computer's persistent preference |
 
-## Everyday use
+Use **Tab** for aliases or the role after `ssh -P`. SCP and SFTP use `-P` for a port. Use `-o Tag=...` for their key selection. The legacy `core1-office` and `core2-office` shortcuts still select the office key. The browser shows one row per server.
 
-| Destination | Nano | NFC |
-| --- | --- | --- |
-| Arca | `ssh arca` | `ssh arca2` |
-| Proxy | `ssh proxy` | `ssh proxy2` |
+## Set up a computer
 
-Plug in the key, run the command, select **Security key** if asked, and touch.
-Both keys can stay connected; the alias chooses the identity. These tested keys
-need no PIN or file passphrase for login. **Creating/importing a key still needs its PIN.**
+1. Install the roaming profile and Git for Windows. Use the normal Windows account for this workstation.
+2. If the identity pair already exists, run `Initialize-RoamingSsh -DefaultRole office` on the office computer, or choose `laptop` for the primary laptop. This replaces the previous direct Include while preserving unrelated local settings.
+3. If the pair is missing, use an elevated PowerShell 7 under the same account with just the intended key connected. For example, run `Initialize-RoamingSsh -ImportKey NanoB -DefaultRole office`. Complete PIN and touch prompts directly in OpenSSH. Existing files are never overwritten.
+4. To prepare the backup, connect only the NFC and run `Initialize-RoamingSsh -ImportKey NFC` once if missing. This leaves the default unchanged. Return to a normal PowerShell tab.
+5. Check `ssh -G -P nfc core1 | Select-String '^(hostname|user|port|identityfile) '`. This checks routing without signing in. Verify each server fingerprint through a trusted channel before accepting a new host key.
 
-## Add a server
+A public key in the inventory does not grant access. Use **A** to authorize a key on an approved account and **5** to test it.
 
-1. Add each desired key's `.pub` contents to the server account's authorized keys
-   (Linux: that user's `~/.ssh/authorized_keys`). Keep existing entries.
-   On this laptop, public files are in `C:\Users\Tyler\.ssh\`:
-   `id_tyler_5cnano.pub` and `id_tyler_5cnfc.pub`.
-2. Edit [SSH/roaming.conf](SSH/roaming.conf) in this repo
-   (`C:\Git\powershell-profile` on this laptop). Before the final `Host *`, add:
-
-```sshconfig
-Host newserver
-    HostName 10.31.31.10
-    User tyler
-    IdentitiesOnly yes
-    IdentityFile ~/.ssh/id_tyler_5cnano
-```
-
-3. Replace the example address/user. For NFC, add a separate `newserver2` block
-   using `~/.ssh/id_tyler_5cnfc`. Test before closing your existing server session.
-4. Commit and push the config; update the profile on other computers.
-
-Switches/appliances must support the `ed25519-sk` SSH key type; check compatibility first.
-
-## Use an existing key on another Windows computer
-
-1. Install Git for Windows and this roaming profile. If already installed, run
-   `Update-Profile`. Open fresh PowerShell 7 **as Administrator under your usual account**.
-2. Connect only the key being imported, then run one:
+## Add a standard destination
 
 ```powershell
-Initialize-RoamingSsh -ImportKey Nano
-Initialize-RoamingSsh -ImportKey NFC
+Add-SshDestination -Alias lab-switch -HostName 192.0.2.15 -User admin -Port 2222 -Group Lab
 ```
 
-3. Type its PIN locally, then touch when prompted. At optional **file passphrase**
-   prompts, press Enter twice for no passphrase. Never overwrite existing identity files.
-4. Use a normal PowerShell window for SSH. Verify a new server host-key fingerprint
-   through a trusted source before accepting it. No server changes are needed for an already-authorized key.
+Choose password/interactive to skip key attempts. Choose a local OpenSSH key filename for a specific software key, or defaults to let OpenSSH choose. Pick **Roaming** for a shared shortcut or **Local** to keep it here. Review the entry and type `YES`. No passwords are saved.
 
-## Add another physical YubiKey
-
-Use `tech` > **SSH & YubiKey Setup** > **5 — Add a key**.
-Choose enrollment for a new resident credential, or recovery to register one already on the hardware. The wizard verifies recovery, installs the local identity without overwriting existing files, and records public metadata in `SSH/keys.json`.
-
-Choose **4 — Review & publish** to sync the registry. Authorize the new `.pub` on the desired servers separately, then use **1 — Add/edit server** and **3 — Test connection**. Keep working access while testing. Other computers can then use **2** or `Initialize-RoamingSsh -ImportKey <name>` to recover the registered identity.
-
-Nano and NFC continue to work unchanged. See [SSH-WIZARD.md](SSH-WIZARD.md) for PIN/touch choices, recovery, and publishing behavior. Never commit PINs or private identity files.
+For hardware setup, the field laptop, lost keys and review before publishing, see [the manager guide](SSH-WIZARD.md).

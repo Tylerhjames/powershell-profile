@@ -1,113 +1,39 @@
-# Roaming YubiKey SSH
+# Roaming SSH configuration
 
-The profile loads `Functions/ssh.ps1` and `Initialize-RoamingSsh.ps1`.
-`ssh` discovers Git for Windows OpenSSH and temporarily prepends its library
-directory to process PATH, restoring it afterward. Arguments and native exit
-codes are preserved. Without Git SSH it falls back to the SSH application on
-PATH; native Windows FIDO signing may still fail. No global PATH is changed.
+See [quick start](SSH-QUICKSTART.md) and [connection manager](SSH-WIZARD.md).
 
-`SSH/roaming.conf` contains host aliases and local identity filenames only.
-Use `ssh arca` / `ssh proxy` with the Nano, or `ssh arca2` / `ssh proxy2`
-with the NFC. Each alias selects only its designated identity for user `tyler`.
-The legacy aliases and direct IP connections default to the Nano.
-Private identity handles, PINs, known_hosts, and passphrases never belong in Git.
-Git's own SSH transport, scp, and sftp are not wrapped.
+## Data and generated configuration
 
-## One-time setup on another Windows computer
+| Location | Purpose |
+| --- | --- |
+| `SSH/roaming.conf` | Shared hardware destinations, one host block per endpoint |
+| `SSH/destinations.conf` | Shared password, ordinary key and OpenSSH-default shortcuts |
+| `SSH/keys.json` and `SSH/PublicKeys/*.pub` | Physical key names, roles, lifecycle status, filenames, fingerprints and public material |
+| `SSH/authorizations.json` | Recorded access by endpoint, account and fingerprint |
+| `~/.ssh/workstation.json` | Local preferred role |
+| `~/.ssh/local.conf` | Computer-only standard destinations |
+| `~/.ssh/identities.conf` | Generated snapshot for the installed OpenSSH clients |
+| `~/.ssh/config` | Local entry point with a single managed Include |
+| `~/.ssh/roaming-wizard/` | Local change journal and backup folders |
 
-1. Install Git for Windows and bootstrap/update this roaming PowerShell profile.
-2. On an existing profile installation, run `Update-Profile`, then open a fresh
-   PowerShell 7 window as Administrator **under your normal Windows account**.
-3. Connect just the key to import and run one command:
+Keep private handles, recovery directories, PINs, passwords and known_hosts outside Git. The repository contains internal host data and public keys. Limit write access and review changes to both fingerprints and public files. A fingerprint check detects mismatches but does not establish trust if both files change.
 
-```powershell
-Initialize-RoamingSsh -ImportKey Nano
-# Or, with only the NFC connected:
-Initialize-RoamingSsh -ImportKey NFC
-```
+The editor accepts simple explicit blocks and a limited set of directives. Use the manager to edit them. Keep unrelated advanced settings in the local entry point. Matching IdentityFile directives can accumulate. Check for overlapping host patterns before enabling a new destination.
 
-The command appends an Include pointing at this checkout, backing up an existing
-SSH config first. Existing local host settings take precedence; review overlapping
-Host entries with `ssh -G arca2` if an old NFC identity is still listed. Keep the
-checkout on the same drive as your Windows user profile for the relative Include.
-Running without
-`-ImportKey` only links configuration. If the checkout moves, remove its old Include
-and run setup again. No SSH files are written automatically at profile startup.
+## How role selection works
 
-Import uses `ssh-keygen -K`, asks for the key's PIN locally, and may require touch.
-For no local file passphrase, press Enter at both passphrase prompts. It verifies
-the recovered public fingerprint before copying the identity to the configured
-filename, and refuses to overwrite existing identities. Recovery copies remain
-under `~/.ssh/resident-import-*`; they are local identity handles, not Git assets.
-No credential is generated or reset during setup. The NFC may yield both old and
-replacement credentials; the importer selects the replacement by fingerprint.
-Keep only the intended key connected during import. After setup, both keys may
-remain connected: choose the key using its host alias.
+Each explicit hardware alias has matching endpoint and identity rules. OpenSSH evaluates `Match originalhost` and `tagged`. An untagged connection uses the preferred workstation role. A tagged connection selects one active role. An unknown tag or unavailable default disables public-key login for that selection. This does not change ordinary destinations. Never use `-i` as a substitute for switching roles. It can add a second identity.
 
-Then use a normal, non-administrator PowerShell tab:
+The profile's `ssh` function prefers Git for Windows for hardware support. The function restores PATH and propagates the exit code. SCP and SFTP use the installed native programs. Configuration resolution alone cannot prove native signing support or the server's file-transfer capabilities.
 
-```powershell
-ssh -V
-ssh -G arca | Select-String 'hostname|user |identityfile|identitiesonly'
-ssh arca
-# Equivalent:
-ssh tyler@10.31.31.5
-# With the NFC instead:
-ssh arca2
-ssh proxy2
-```
+## Repair and recovery
 
-On a new computer, independently verify the server host-key fingerprint when
-SSH asks. The profile does not disable host-key verification or copy known_hosts.
-Both resident identities were recovered and their fingerprints verified. The user
-has confirmed login with both keys. Separate aliases avoid Windows Security
-waiting for an absent Nano before offering the NFC. The laptop's former proxy
-override has been removed so these shared settings control both servers.
+- Run **D** for local diagnostics. `Initialize-RoamingSsh` rebuilds and checks the generated snapshot. Refresh also runs after manager edits and when newer inputs are detected on startup or after background sync. Use a fresh PowerShell tab after script upgrades.
+- The active snapshot stays under the Windows user's SSH directory. A candidate is checked before activation. The editor uses file replacements and backups and reverses a failed batch. If a refresh fails, check the previous snapshot for stale or retired keys before using it.
+- `Protect-RoamingProfile -WhatIf` previews checkout ACL repair. Run `Protect-RoamingProfile` from elevated PowerShell under the same Windows user for an administrator-owned checkout. Review unusual ACLs first. This targets the profile checkout only. `-SshOnly` scopes repair to its SSH subfolder.
+- To undo an installation manually, restore the previous local config and matching repository revision together. Keep a working session open until backup access is verified. Never restore a lost authorization just to recover a configuration.
+- For a physical device import, use PowerShell 7 as administrator under the normal account. Keep only the selected YubiKey connected. The importer refuses to overwrite existing files, validates the recovered public fingerprint and leaves recovery files in the user's SSH directory.
 
-## Identities
+## Verification
 
-Public-key comments are standardized to `tyler-5cnano` (arca/proxy) and
-`tyler-5cnfc` (arca2/proxy2). The importer applies these labels to the `.pub`
-files on new computers. The on-key FIDO application names are now
-`ssh:tyler-5cnano` and `ssh:tyler-5cnfc`. These required new credentials and
-fingerprints; changing only a public-key comment would not rename the on-key application.
-The obsolete PIN-required NFC fingerprint is
-`SHA256:91agEQ1Vn6/lF3QVAon1oDnOg9D1Gumzd7y/WEpKTNQ`; it is not either active key below.
-
-| Key | Local filename | Verified public fingerprint |
-| --- | --- | --- |
-| Nano resident | `id_tyler_5cnano` | `SHA256:Y7WxfPgXN37X8FhrXzBUNaa8vLmaYnKm19BxHkUMOf0` |
-| NFC resident | `id_tyler_5cnfc` | `SHA256:QsJMtJGoabxp1a9/PABQ3S9dsxSPhyRIdFYT2ncIfmw` |
-
-Both named credentials were created without `verify-required`, recovered from
-their respective keys, and tested as sole identities for `tyler` on both servers.
-The user confirmed selection/touch only, with no PIN or file passphrase at login.
-Enrollment and recovery still require the FIDO2 PIN. Older credentials, local
-identity files, and existing server authorizations were preserved during this
-migration; their cleanup is separate. Aliases and import now select the named keys.
-
-The old Nano identity `id_ed25519_sk` is retained locally for rollback/other
-servers. Its old Arca authorization is retired separately after successful tests.
-Credential replacement requires updating both the fingerprint in `SSH/keys.json`
-and server authorizations; import will not silently trust a different key.
-
-## Rollback
-
-Remove the roaming Include from `~/.ssh/config` or restore the timestamped/GUID
-backup made before setup. Remove `ssh.ps1` and `Initialize-RoamingSsh.ps1` from
-the eager-load list and open a new tab to disable these helpers. For just this
-session, `Remove-Item Function:\ssh` returns normal SSH application resolution.
-Server authorization changes have separate backups in the affected account's
-`~/.ssh/` (`cbit` or `tyler`); local
-Git rollback does not undo server changes. Preserve working access when restoring.
-
-## Windows Security dialog
-
-The Windows Security selection dialog may precede touch. No provider/PIN settings
-are changed to suppress it. Enrollment required explicit USB selection in an
-elevated session; this is not part of everyday SSH use. No hardware key creation
-or reset happens as part of the roaming profile.
-
-## Additional keys
-
-`Manage-RoamingSsh` option 5 enrolls or recovers a named resident credential and verifies recovery before registration. `SSH/keys.json` is the shared public key registry. Existing Nano/NFC records are preserved. See [SSH-WIZARD.md](SSH-WIZARD.md) for the complete workflow. No enrollment happens at profile startup.
+Run the scripts under `Tests` with `pwsh -NoProfile -File`. The SSH suites use isolated temporary repositories and simulated hardware. The walkthrough test runs the Linux authorization body in a disposable Git Bash home. Tests do not connect to managed servers. Live hardware signing, host trust and transfers require separate verification.

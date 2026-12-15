@@ -12,36 +12,25 @@ function global:Initialize-RoamingSsh {
     Initialize-RoamingSsh -ImportKey Nano
     #>
     [CmdletBinding()]
-    param([string]$ImportKey)
+    param([string]$ImportKey,[string]$DefaultRole)
 
     $ErrorActionPreference = 'Stop'
     $record=$null
     if ($ImportKey) {
         $record=@(Get-RoamingSshKeys | Where-Object Name -IEQ $ImportKey)
-        if ($record.Count -ne 1) { throw 'Unknown key name. Register it through SSH & YubiKey Setup first.' }
+        if ($record.Count -ne 1) { throw 'Unknown key name. Register it through SSH Connection Manager first.' }
         $record=$record[0]
+        if ($record.Status -ne 'Active') {throw 'Cannot import a lost or retired key.'}
     }
     $sshDir = Join-Path $HOME '.ssh'
-    $config = Join-Path $sshDir 'config'
-    $shared = Join-Path (Split-Path $PSScriptRoot -Parent) 'SSH\roaming.conf'
-    if (-not (Test-Path -LiteralPath $shared)) { throw "Shared SSH settings missing: $shared" }
-    $null = New-Item -ItemType Directory -Path $sshDir -Force
-    # Relative Includes are based on ~/.ssh in both Git and native OpenSSH.
-    $includePath = [IO.Path]::GetRelativePath($sshDir, $shared).Replace('\', '/')
-    if ([IO.Path]::IsPathRooted($includePath)) {
-        throw 'Place the profile checkout on the same drive as your Windows user profile for a portable SSH Include.'
+    $null=New-Item -ItemType Directory -Path $sshDir -Force
+    Import-ProfileSshManager
+    if (!$ImportKey) {
+        if ($DefaultRole) {Set-SshDefaultKey $DefaultRole}
+        else {Sync-RoamingSshConfig -Force}
+        Write-Host 'Local SSH configuration validated.'
+        return
     }
-    $include = 'Include "' + $includePath + '"'
-    $existing = if (Test-Path -LiteralPath $config) { [IO.File]::ReadAllText($config) } else { '' }
-    if (@($existing -split '\r?\n' | ForEach-Object { $_.Trim() }) -notcontains $include) {
-        if (Test-Path -LiteralPath $config) {
-            Copy-Item -LiteralPath $config -Destination "$config.before-roaming-$([guid]::NewGuid().ToString('N'))"
-        }
-        # Reset Host/Match context before Include; preserve local settings first.
-        [IO.File]::AppendAllText($config, "`n# Roaming profile host settings`nHost *`n$include`nHost *`n", [Text.UTF8Encoding]::new($false))
-    }
-    Write-Host 'Shared SSH host settings linked. Existing local settings take precedence.'
-    if (-not $ImportKey) { return }
 
     $keygen = Get-RoamingSshKeygen
     $name = $record.FileName
@@ -49,7 +38,7 @@ function global:Initialize-RoamingSsh {
     $expected = $record.Fingerprint
     $target = Join-Path $sshDir $name
     if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath "$target.pub")) {
-        throw "Identity already exists: $target. Preserved without overwriting; use ssh -G arca to inspect configuration."
+        throw "Identity already exists: $target. Preserved without overwriting; use ssh -G core1 to inspect configuration."
     }
     # Keep recovered files in the user's SSH directory, never in the Git repo.
     $importDir = Join-Path $sshDir ('resident-import-' + [guid]::NewGuid().ToString('N'))
@@ -74,4 +63,6 @@ function global:Initialize-RoamingSsh {
         $env:PATH = $savedPath
         Pop-Location
     }
+    if ($DefaultRole) {Set-SshDefaultKey $DefaultRole}
+    else {Sync-RoamingSshConfig -Force}
 }

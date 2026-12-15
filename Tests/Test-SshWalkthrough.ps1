@@ -1,69 +1,53 @@
-$ErrorActionPreference='Stop'
-$source=Join-Path $PSScriptRoot '../Functions/Manage-RoamingSsh.ps1'
-$errors=$null
-$ast=[Management.Automation.Language.Parser]::ParseFile($source,[ref]$null,[ref]$errors)
-if ($errors.Count) { throw $errors }
-foreach ($name in @('Get-RswBlocks','New-RswAuthorizeCommand','Invoke-RswTests','Invoke-RswWalkthrough','Invoke-RswResume')) {
-    $node=$ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
-    . ([scriptblock]::Create($node.Extent.Text))
+. "$PSScriptRoot/SshFixture.ps1"
+Answer @('','s','q')
+Invoke-Authorization $first
+Assert (($copied -split 'sk-ssh-ed25519@openssh.com').Count -eq 4 -and $copied.Contains("sudo -u 'test'")) 'One command for three public keys'
+Assert (@(Get-Assignments | Where-Object State -eq Requested).Count -eq 3) 'Copy alone never confirms server installation'
+Reject {New-AuthorizeCommand test @("unsafe'wrong")} 'Invalid public'
+Reject {New-AuthorizeCommand "wrong'acc" @('test')} 'account'
+# Exercise the generated shell body inside a throwaway home, without sudo.
+$bash=Join-Path (Split-Path (Get-ProfileGitSsh) -Parent) bash.exe
+$homeDir=Join-Path $testRoot 'server'
+$null=New-Item -ItemType Directory -Path "$homeDir/.ssh"
+$existing=Get-KeyPublicLine $keys[0]
+$seed='restrict '+($existing -replace ' [a-z0-9_-]+$',' custom-label')
+[IO.File]::WriteAllText("$homeDir/.ssh/authorized_keys",$seed)
+$cmd=$copied.Substring($copied.IndexOf("sh -c '"))
+if (!$cmd.StartsWith("sh -c 'set -eu")) {throw 'Unexpected command'}
+$run='export PATH=/usr/bin:/bin; export HOME="$1"; cd "$HOME" || exit 1; '+$cmd
+foreach ($attempt in 1,2) {
+    & $bash --noprofile --norc -c $run test ($homeDir.Replace('\','/'))
+    if ($LASTEXITCODE) {throw 'Authorization simulation failed'}
 }
-$config=[IO.Path]::GetTempFileName()
-try {
-    [IO.File]::WriteAllText($config,"Host fixture`n HostName 192.0.2.1`n User tyler`n IdentityFile ~/.ssh/fixture`n IdentitiesOnly yes`nHost *`n")
-    function Get-RoamingSshKeys { [pscustomobject]@{Name='Fixture';FileName='fixture';Fingerprint='fixture'} }
-    function Get-RswPublicKey { 'sk-ssh-ed25519@openssh.com AAAA' }
-    function Write-Host { param($Object,$ForegroundColor); $script:messages.Add([string]$Object) }
-    function Read-Host { if (-not $script:answers.Count) {throw 'Unexpected prompt'}; $script:answers.Dequeue() }
-    function Test-RswHost { $script:testCalls++; if($script:failTest){throw 'Simulated login failure'}; $verified.fixture='hash' }
-    function Publish-RswChanges { $script:publishCalls++ }
-    function Set-Clipboard { param($Value); $script:copied=$Value }
-    $registry='unused'
-    foreach ($scenario in @(
-        @{Answers=@('q');Tests=0;Publish=0;Fail=$false},
-        @{Answers=@('s','q');Tests=0;Publish=0;Fail=$false},
-        @{Answers=@('t','yes');Tests=1;Publish=1;Fail=$false},
-        @{Answers=@('t',' YeS ');Tests=1;Publish=1;Fail=$false},
-        @{Answers=@('t','');Tests=1;Publish=0;Fail=$false},
-        @{Answers=@('t','','q');Tests=1;Publish=0;Fail=$true}
-    )) {
-        $script:answers=[Collections.Generic.Queue[string]]::new([string[]]$scenario.Answers)
-        $script:messages=[Collections.Generic.List[string]]::new()
-        $script:testCalls=0;$script:publishCalls=0;$script:failTest=$scenario.Fail
-        $state=@{Aliases=@('fixture');Hash='hash'};$verified=@{}
-        Invoke-RswWalkthrough fixture
-        if($script:testCalls -ne $scenario.Tests -or $script:publishCalls -ne $scenario.Publish -or $script:answers.Count) {throw 'Walkthrough progression failed'}
-        if(($script:messages -join "`n") -notmatch "sudo -u 'tyler'") {throw 'Target-account instructions missing'}
-        if($scenario.Answers[0] -eq 's' -and ($script:copied -notmatch 'grep -qxF' -or $script:copied -notmatch 'sk-ssh-ed25519@openssh.com AAAA')) {throw 'Complete command with key not copied'}
-    }
-    # Evaluate the actual save-confirmation condition with different responses.
-    $condition=$ast.Find({param($n) $n -is [Management.Automation.Language.IfStatementAst] -and $n.Extent.Text -match 'Save this configuration'},$true).Clauses[0].Item1.Extent.Text
-    foreach($answer in @('yes','YES',' Yes ')) {
-        $script:answers=[Collections.Generic.Queue[string]]::new([string[]]@($answer))
-        if(& ([scriptblock]::Create($condition))) {throw 'Valid yes rejected'}
-    }
-    $script:answers=[Collections.Generic.Queue[string]]::new([string[]]@(''))
-    if(-not (& ([scriptblock]::Create($condition)))) {throw 'Blank should cancel'}
-    $rejected=$false
-    try {New-RswAuthorizeCommand tyler "sk-ssh-ed25519@openssh.com AAAA'bad"} catch {$rejected=$true}
-    if(-not $rejected){throw 'Unsafe key accepted'}
-    function Invoke-RswWalkthrough {
-        param($Alias,[switch]$DeferPublish)
-        if(-not $DeferPublish){throw 'Batch should offer publish once'}
-        $script:resumed.Add($Alias)
-        if(-not $script:stopResume){$verified[$Alias]=$state.Hash}
-    }
-    $state=@{Aliases=@('first','second','third');Hash='hash'}
-    $verified=@{first='hash'}
-    $script:resumed=[Collections.Generic.List[string]]::new()
-    $script:stopResume=$false
-    $script:answers=[Collections.Generic.Queue[string]]::new([string[]]@(''))
-    Invoke-RswResume
-    if(($script:resumed -join ',') -ne 'second,third' -or $script:answers.Count){throw 'Automatic pending batch failed'}
-    $verified=@{}; $script:resumed.Clear(); $script:stopResume=$true
-    Invoke-RswResume
-    if(($script:resumed -join ',') -ne 'first'){throw 'Quit must stop batch'}
-    $state=@{}; $script:resumed.Clear()
-    Invoke-RswResume
-    if($script:resumed.Count){throw 'Empty pending list should not start setup'}
-    Write-Output 'PASS: walkthrough, confirmations, automatic pending batch, verified-host skip, quit and empty-state behavior.'
-} finally { Remove-Item -LiteralPath $config }
+$serverKeys=@(Get-Content -LiteralPath "$homeDir/.ssh/authorized_keys" | Where-Object {$_})
+Assert ($serverKeys.Count -eq 3 -and $serverKeys[0] -ceq $seed) 'Rerun preserves restricted entries without duplicates'
+Answer @('office,nfc','i','YES','q')
+Invoke-Authorization $first
+Assert (@(Get-Assignments | Where-Object State -eq Installed).Count -eq 2) 'Only selected keys confirmed'
+function ssh {
+    Assert ($args[1] -eq 'none' -and 'IdentityAgent=none' -in $args -and 'ControlPath=none' -in $args -and
+        'PasswordAuthentication=no' -in $args -and 'StrictHostKeyChecking=yes' -in $args -and '2222' -in $args) 'Isolated key-only test honors port'
+    $global:LASTEXITCODE=0
+    'ROAMING_SSH_VERIFIED'
+}
+Answer @('laptop')
+Test-Destination $first
+Assert (@(Get-Assignments | Where-Object State -eq Verified).Count -eq 1) 'Live login verifies only one key'
+function ssh {$global:LASTEXITCODE=255}
+Answer @('laptop')
+Reject {Test-Destination $first} 'Login or remote echo failed'
+Assert (!$verified.fixture) 'Failed retest invalidates publication'
+Answer @('office','NFC')
+Reject {Update-KeyStatus Replace} 'Verify the replacement'
+Answer @('office','Lost')
+Update-KeyStatus Lost
+Assert ((Get-SshRole | Where-Object Name -eq NanoB).Status -eq 'Lost') 'Lost key disabled'
+Assert (@(Get-Assignments | Where-Object State -eq RemovalPending).Count -eq 1) 'Explicit removal pending'
+$cfg=Read-Text "$sshDir/identities.conf"
+Assert (!$cfg.Contains($keys[2].FileName) -and $cfg.Contains($keys[0].FileName)) 'Only lost identity removed'
+Answer @('1','REMOVED')
+Confirm-KeyRemoval
+Assert (@(Get-Assignments | Where-Object State -eq Removed).Count -eq 1) 'Manual removal tracked'
+Answer @('YES')
+Undo-SshChanges
+Assert (@(Get-SshRole | Where-Object Status -eq Active).Count -eq 3) 'Undo restores baseline'

@@ -5,10 +5,10 @@ function global:Get-RoamingSshKeys {
     if (-not $records.Count) { throw 'SSH key registry is empty.' }
     $names=@{}; $files=@{}; $prints=@{}
     foreach ($key in $records) {
-        if ($key.Name -notmatch '^[A-Za-z][A-Za-z0-9_-]{0,31}$' -or
-            $key.FileName -notmatch '^id_[A-Za-z0-9_-]{1,64}$' -or
-            $key.PublicLabel -notmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$' -or
-            $key.Fingerprint -cnotmatch '^SHA256:[A-Za-z0-9+/]{43}$') { throw 'Invalid SSH key registry entry.' }
+        if ($key.Name -notmatch '^[A-Za-z][A-Za-z0-9_-]{0,31}\z' -or
+            $key.FileName -notmatch '^id_[A-Za-z0-9_-]{1,64}\z' -or
+            $key.PublicLabel -notmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\z' -or
+            $key.Fingerprint -cnotmatch '^SHA256:[A-Za-z0-9+/]{43}\z') { throw 'Invalid SSH key registry entry.' }
         if ($names.ContainsKey($key.Name) -or $files.ContainsKey($key.FileName) -or $prints.ContainsKey($key.Fingerprint)) { throw 'Duplicate SSH key registry entry.' }
         $names[$key.Name]=$true; $files[$key.FileName]=$true; $prints[$key.Fingerprint]=$true
     }
@@ -54,7 +54,7 @@ function global:Get-RoamingSshFingerprint {
     if ($parts[0] -notin 'sk-ssh-ed25519@openssh.com','sk-ecdsa-sha2-nistp256@openssh.com') { throw 'Expected a FIDO security-key public key.' }
     $out=Invoke-RoamingSshKeygen $Executable @('-l','-E','sha256','-f',$PublicPath)
     $fp=([string]($out -join ' ') -split '\s+')[1]
-    if ($fp -cnotmatch '^SHA256:[A-Za-z0-9+/]{43}$') { throw 'Could not verify public fingerprint.' }
+    if ($fp -cnotmatch '^SHA256:[A-Za-z0-9+/]{43}\z') { throw 'Could not verify public fingerprint.' }
     $fp
 }
 function global:Copy-RoamingSshIdentity {
@@ -74,7 +74,7 @@ function global:Add-RoamingSshKey {
     param([Parameter(Mandatory)][object[]]$RegisteredKeys)
     $ErrorActionPreference='Stop'
     $name=(Read-Host 'Name for this key (letters, numbers, dash or underscore)').Trim()
-    if ($name -notmatch '^[A-Za-z][A-Za-z0-9_-]{0,31}$') { throw 'Invalid key name.' }
+    if ($name -notmatch '^[A-Za-z][A-Za-z0-9_-]{0,31}\z') { throw 'Invalid key name.' }
     $file='id_roaming_'+$name.ToLowerInvariant()
     if (@($RegisteredKeys | Where-Object { $_.Name -ieq $name -or $_.FileName -ieq $file }).Count) { throw 'Key name or identity filename is already registered.' }
     $sshDir=Join-Path $HOME '.ssh'

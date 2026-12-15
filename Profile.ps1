@@ -104,6 +104,12 @@ if (Test-Path "$script:ProfileRepo\.git") {
                     # A successful no-op pull must not request another reload.
                     $after = & git rev-parse HEAD 2>$null
                     if ($LASTEXITCODE -eq 0 -and $after -and $after -ne $local) {
+                        if (Test-Path -LiteralPath "$RepoPath/Functions/SshCommands.ps1") {
+                            . "$RepoPath/Functions/ssh.ps1"
+                            . "$RepoPath/Functions/RoamingSshKeys.ps1"
+                            . "$RepoPath/Functions/SshCommands.ps1"
+                            Update-ProfileSshConfig
+                        }
                         'updated' | Set-Content $FlagFile -Force
                     } elseif (Test-Path $FlagFile) {
                         Remove-Item $FlagFile -Force
@@ -150,11 +156,14 @@ if (Test-Path $functionsPath) {
     foreach ($f in @(
         'Get-ClipLength.ps1', 'npp.ps1',
         'renew-safe.ps1', 'test-site.ps1',
-        'Repair-Winget.ps1', 'ssh.ps1', 'Initialize-RoamingSsh.ps1'
+        'Repair-Winget.ps1', 'ssh.ps1', 'Initialize-RoamingSsh.ps1',
+        'SshCommands.ps1', 'Protect-RoamingProfile.ps1'
     )) {
         $fp = Join-Path $functionsPath $f
         if (Test-Path $fp) { . $fp }
     }
+
+    if (Get-Command Update-ProfileSshConfig -ErrorAction SilentlyContinue) { Update-ProfileSshConfig }
 
     # ── Lazy: heavy functions loaded on first call ──
     foreach ($def in @(
@@ -329,6 +338,12 @@ function Sync-Profile {
         Write-Color "Changes to sync:" 'Header'
         git status --short
 
+        # The SSH manager owns its pending batches and verifies hardware logins.
+        $repoId=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($script:ProfileRepo))).Substring(0,16)
+        if (Test-Path -LiteralPath "$HOME/.ssh/roaming-wizard/$repoId.json") {
+            Write-Warning 'Finish the pending SSH batch through SSH Connection Manager first.'
+            return
+        }
         # Commit and push
         git add -A
         git commit -m $Message *>$null

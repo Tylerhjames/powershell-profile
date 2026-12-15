@@ -571,6 +571,15 @@ try {
         throw "Profile repository setup failed"
     }
     
+    # Restrict the profile checkout only. Existing admin-owned installations
+    # may need a one-time repair as the same user from an elevated shell.
+    $aclHelper=Join-Path $Config.ProfileRepoPath 'Functions/Protect-RoamingProfile.ps1'
+    if (Test-Path -LiteralPath $aclHelper) {
+        . $aclHelper
+        try { Protect-RoamingProfile -ErrorAction Stop }
+        catch { Write-Warning "Profile ACL repair needed. Run Protect-RoamingProfile as administrator. $_" }
+    }
+
     # Install loader profile
     if (-not (Install-ProfileLoader)) {
         throw "Profile loader installation failed"

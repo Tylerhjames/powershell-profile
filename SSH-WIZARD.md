@@ -1,118 +1,44 @@
-# SSH & YubiKey Setup
+# SSH Connection Manager
 
-Run `tech`, choose **SSH & YubiKey Setup** (J), or run `Manage-RoamingSsh`.
-Existing Nano/NFC aliases, filenames, and fingerprints are unchanged. The menu is vertical:
+Run `Manage-RoamingSsh` or open **tech → SSH Connection Manager**. See the [quick start](SSH-QUICKSTART.md) for commands and [configuration reference](SSH.md) for backups and troubleshooting.
 
-1. Add/edit server
-2. Set up this computer / import a registered key
-3. Test connection
-4. Review & publish
-5. Add a key (enroll or recover)
-6. View registered keys and local status
-7. Resume authorization / test / publish walkthrough
-8. Browse/search configured aliases (grouped by group and server)
-Q. Return to menu
+| Option | Action |
+| --- | --- |
+| 1 / 2 | Add a destination or browse and connect |
+| 3 / 4 | Edit or remove a block, including its alternate names |
+| 5 | Check a TCP port or run an isolated hardware login test |
+| K | Workstation preferences, import, registration, replacement and removal tracking |
+| A / R | Prepare selected public keys or resume the pending login tests |
+| I | Review PuTTY sessions individually |
+| D | Check configuration and public fingerprints locally |
+| P / U | Review and publish or undo the pending roaming batch |
+| Q | Back without publishing |
 
-No server authorization changes, key deletion, or hardware reset are performed.
+## New YubiKey server
 
-Enrollment, recovery, and registered-key import on Windows select the sole connected YubiKey's USB FIDO
-interface directly. Connect only the intended key and set its FIDO2 PIN first.
-The PIN is needed for enrollment/recovery even when per-login PIN verification
-is disabled. Enter PINs locally in OpenSSH; touch only when prompted.
+1. Keep a working administrative session open. Add the server with option 1, specify the target account and select YubiKey. Hardware destinations use the shared inventory.
+2. Choose the roles allowed for this account. Enter selects all active keys. Verify the list before copying. Every public key is checked against its registered fingerprint. The other devices can stay at their workstations.
+3. **S** copies one Linux command for the existing administrative session. Check the account and server before running it. This assumes a local account, sudo and the standard `~/.ssh/authorized_keys` location. **C** copies only the public lines for manual installation. The toolkit never executes the copied command remotely.
+4. The command preserves existing entries. A blob found in a comment or a restricted entry is skipped. Review it before reporting success. **I** records your confirmation for all selected keys. Select a smaller group if only some were installed.
+5. Verify the server host fingerprint independently and accept it in a normal connection. **T** tests one active key. The test requires a fresh connection, a pinned host key and the remote command `echo ROAMING_SSH_VERIFIED`. It uses the saved account and port without agent, password or multiplexed-session fallback.
+6. Choose **P** to review. One successful login per changed hardware destination is required in this session. Standard hosts can be saved and published offline from their networks. Git publication still requires access to the remote. If you quit, use **5** to retest or **R** to resume the pending batch.
 
-## Browse and organize aliases
+**K → B** shows the inventory. Unknown means there is no record for that account, endpoint and fingerprint. Requested means a key was selected for setup. Installed means operator-confirmed. Verified means a successful historical login. These records are not a live query of the server.
 
-Option **8** keeps aliases for the same server together under a Group heading.
-**S** searches group, alias, address, username or key name (literal, case-insensitive);
-**A** shows all; **Q** or Enter returns to setup. Existing aliases start under
-**Ungrouped** until assigned a group. Browsing never changes SSH settings.
+## Add the field laptop
 
-When adding/editing a server, **Group** is optional. Enter keeps the existing group;
-`-` clears it. A new alias suggests the group already used for that server when
-there is one unambiguous match. Group applies to that host block and all its aliases;
-separate key blocks can be given the same group. Labels are stored as
-`# RoamingGroup: RDC` comments inside host blocks, so SSH ignores them. Existing
-aliases are preserved. Group changes use the normal save/test/publish workflow.
+Connect only the field Nano. From elevated PowerShell under the usual account, choose **K → 4**, use role `field` and a unique registered name such as `NanoC`. Choose enrollment only if a new resident SSH credential is needed. Choose recovery for an existing one. Enrollment asks whether signing should require a PIN and verifies recovery from the device. Neither action resets the key.
 
-## Add or edit a server
+Use **A** for each approved server, select `field` and verify access with **5**. Set the field laptop's default with `Set-SshWorkstationKey field`. On any other workstation that needs that identity, use **K → 2** to import by registered name. The temporary override is `ssh -P field core1`.
 
-1. Keep an existing SSH session open on the server under an account with sudo access.
-2. Choose **1**, enter the alias, hostname/IP, username and a registered key name (including `Nano` or `NFC`).
-   Editing an existing block preserves all of its aliases. Advanced blocks
-   (ports, wildcard patterns, extra directives) must be edited manually.
-3. Review the endpoint/key and type `yes` to save (any capitalization accepted). The old config is backed up
-   under `~/.ssh/roaming-wizard/`, outside Git.
-4. Follow the authorization walkthrough. Verify the target account exists. **S** copies
-   the complete Linux server command with the verified public key already included.
-   Paste it into the existing server session and press Enter. Wait for `Key authorized`.
-   Existing entries are retained; running the same command again skips the exact existing key line.
-   The command is highlighted in amber. **C** optionally copies only the public key for manual use.
-   If already authorized, skip copying. The wizard does not run these server commands itself.
-5. Choose **T** to start the live test immediately, then select/touch the key. Unknown host keys must first
-   be independently verified and accepted through a normal SSH connection.
-   The test requires the remote command `echo ROAMING_SSH_VERIFIED` to work;
-   appliances without this capability need manual validation outside the wizard.
-6. After successful testing, accept the offer to review/publish (or choose **4** later).
-   Review the Git diff and destination. Type `yes` to commit and
-   push. Success includes the commit ID and confirmation from the remote.
+## Replace, retire or report lost hardware
 
-Failed/skipped tests block publishing. Option **3** retries a test; option **7**
-resumes the walkthrough. Choosing Q retains local work. Each changed alias needs
-a successful test against the current config in the same session.
-Option **3** accepts comma-separated aliases. Option **7** automatically resumes
-pending aliases that have not passed testing in this session, then offers one
-publication for the batch. Q stops the walkthrough and keeps the remaining work.
-Review & publish offers to test any
-pending aliases that have not passed, then continues with the batch publication.
-If any test fails, nothing is committed. Choose R to roll back the entire pending
-SSH config/registry batch, or Enter to keep changes and retry later. Rollback
-requires confirmation and keeps a local backup; server authorizations and local
-key files are not removed. Already committed batches require manual review.
-Tests use only the selected identity: no password, agent or reused SSH session.
-Local SSH overrides that change the resolved host/user/identity block verification.
+- **Planned replacement** — Register the replacement under an unused temporary role with a new name. Authorize and verify the replacement on the managed accounts before switching. **K → 5** moves the replacement to the old role and retires the old fingerprint. Check machines using the temporary role, then remove the old authorization on each account.
+- **Lost or stolen** — Immediately use another trusted login to revoke the missing key wherever authorized. Choose **K → 6** to flag the key, remove it from generated mappings and stop including it in future bundles. Check untracked accounts and any centralized authorization sources too. A local status change, Git push or rollback cannot revoke access remotely. Use `ssh -P nfc core1` if that backup is authorized. Register a replacement under the vacant role after recovery.
+- **Retirement** — Confirm another functioning login before using **K → 7**. **K → R** lists fingerprints to check and records removals you have confirmed on the server. No private identity is deleted. If a computer's default role is unavailable, select another valid role explicitly.
 
-## Set up another computer
+## Editing and publication
 
-Choose **2**, then any registered key name to call the import helper. Existing `Initialize-RoamingSsh -ImportKey Nano` and `-ImportKey NFC` commands still work. Import requires
-Administrator PowerShell under your usual account and the key's PIN entered
-locally. Connect only the key being imported. Leave the choice blank to link
-configuration without importing. Local setup has nothing to commit or push.
+The editor preserves alternate names in the same block. Enter keeps an existing value and a dash clears optional text. Search uses literal text. PuTTY import skips collisions, flags advanced settings and PPK references and asks for confirmation on each entry. It leaves PuTTY untouched.
 
-## If interrupted or publishing fails
-
-Pending edits/commit details remain in a local journal. Reopen the wizard and
-retest the pending aliases before publishing. A failed push retains the local
-commit and can be retried without creating a second commit. No force-push,
-automatic merge, reset, or rollback is performed. Remote changes require manual
-reconciliation. Existing tracked/index changes block wizard editing/publishing;
-untracked files are never included. External edits to a pending config also stop
-the wizard: review those changes and the local journal before proceeding.
-
-The wizard publishes **only `SSH/roaming.conf` and `SSH/keys.json`**. The registry contains names, local filenames, public labels, and expected public fingerprints; no private identity handles or PINs. It does not publish other profile
-work or prove that all servers authorize all keys. See [SSH-QUICKSTART.md](SSH-QUICKSTART.md)
-for the overall workflow and [SSH.md](SSH.md) for key details.
-
-## Add a key
-
-Choose **5**, give the key a unique name, then choose enrollment or recovery.
-
-- **Enrollment** creates a new `ed25519-sk` resident credential with a unique SSH application name. It asks whether each login should require PIN verification; No retains the current touch-only behavior. A FIDO2 key supporting this algorithm and a configured FIDO PIN are required. PIN setup/reset is not performed by this wizard.
-- **Recovery** retrieves existing resident credentials from the connected key. Select the intended fingerprint; a fingerprint already registered should instead be imported through option 2.
-
-Connect only the intended hardware key. Enter PINs and optional file passphrases directly into OpenSSH. Enrollment is followed by recovery and matching-fingerprint verification before registration. Confirm the name/fingerprint before the recovered identity is installed locally. Existing identity files are never overwritten.
-
-The new local filename is `~/.ssh/id_roaming_<name>`. Public metadata is added to `SSH/keys.json`; use **4** to review and publish it. A key-only registration does not require a server login. Host edits still require their successful live connection tests. Then authorize the `.pub` on the desired server separately, use **1** to assign the new key to an alias, and test it.
-
-Working/recovery files remain under `~/.ssh/key-setup-*` outside Git, including after failure or cancellation. If enrollment succeeded but later steps failed, recover the existing credential on the next attempt rather than enrolling another one. No automatic cleanup deletes credentials. Local file status in option 6 is not a hardware-presence or server-authorization test.
-
-Older pending wizard journals are preserved but refused by this version because verification now covers both configuration and registry. Finish those pending edits with the previous version or review them manually before using the new wizard.
-
-Developer checks (no hardware or real remote required):
-
-```powershell
-pwsh -NoProfile -File Tests/Test-RoamingSshWizard.ps1
-pwsh -NoProfile -File Tests/Test-RoamingSshKeys.ps1
-pwsh -NoProfile -File Tests/Test-RoamingSshMenu.ps1
-```
-
-Enrollment/recovery flags follow the [OpenSSH ssh-keygen documentation](https://man.openbsd.org/ssh-keygen#FIDO_AUTHENTICATOR). Tests use mocked hardware; actual enrollment and live login remain operator validation.
+Start with a clean checkout. Review the exact diff, branch and destination before confirming **P**. The manager refuses outside edits, staged changes or a moved remote. If a push fails after commit, retry **P**. **U** restores just the uncommitted roaming batch. Local-only edits, device operations and server changes remain. Recheck lost-key flags and any server changes after rollback.

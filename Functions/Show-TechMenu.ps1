@@ -151,8 +151,8 @@ function Show-TechMenu {
             Icon        = "📋"
         }
         @{
-            Name        = "SSH & YubiKey Setup"
-            Description = "Hosts, key import, test & publish"
+            Name        = "SSH Connection Manager"
+            Description = "Destinations, YubiKeys, tests & publishing"
             Command     = { Manage-RoamingSsh }
             Icon        = "🔑"
         }

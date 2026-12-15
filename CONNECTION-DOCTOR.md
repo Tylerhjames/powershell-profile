@@ -2,7 +2,7 @@
 
 Open `tech` > **K: Connection Doctor**, or run `Test-ConnectionDoctor`.
 
-1. Enter a hostname, IPv4 address, or HTTP(S) URL. SSH-only aliases such as `arca` are not
+1. Enter a hostname, IPv4 address, or HTTP(S) URL. SSH-only aliases such as `core1` are not
    expanded: use the actual server hostname or IP instead.
 2. Choose HTTPS, HTTP, SSH, RDP, SMB, or Custom using arrow keys + Enter (or 1–6).
    Q cancels. Redirected/narrow terminals use a numbered prompt. A URL suggests its port;

@@ -50,9 +50,8 @@ Check 'Scanner Q returns directly' {Show-ScanSelectionActions -Results @() -Netw
 function Out-GridView {}
 Check 'Scanner window close returns directly' {Show-ScanSelectionActions -Results @() -Network 'fixture'} @() 0
 # SSH Q branch only; no journal writes, git or SSH operations.
-$ssh=[Management.Automation.Language.Parser]::ParseFile("$FunctionsPath/Manage-RoamingSsh.ps1",[ref]$null,[ref]$null)
-$switch=$ssh.Find({param($n) $n -is [Management.Automation.Language.SwitchStatementAst] -and $n.Extent.Text -match 'Pending work retained'},$true)
-$clause=$switch.Clauses | Where-Object {$_.Item1.Extent.Text -eq "'Q'"}
-$state=@{}
-Check 'SSH Q returns directly' ([scriptblock]::Create($clause.Item2.Extent.Text.TrimStart('{').TrimEnd('}'))) @() 0
+. "$FunctionsPath/Manage-RoamingSsh.ps1"
+function Import-ProfileSshManager {}
+function Invoke-SshManager {}
+Check 'SSH Q returns directly' {Manage-RoamingSsh} @() 0
 Write-Output 'Navigation checks passed; no live scans, repairs, encryption or SSH operations executed.'

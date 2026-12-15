@@ -84,6 +84,9 @@ $importer=$importer.Replace("Join-Path `$HOME '.ssh'", "Join-Path `$fixtureRoot 
 $importer=$importer.Replace("Join-Path (Split-Path `$PSScriptRoot -Parent) 'SSH\roaming.conf'", "Join-Path `$fixtureRoot 'roaming.conf'")
 [IO.File]::WriteAllText((Join-Path $fixtureRoot 'roaming.conf'),'Host *')
 . ([scriptblock]::Create($importer))
+function Import-ProfileSshManager {}
+function Sync-RoamingSshConfig {param([switch]$Force)}
+$new | Add-Member Status Active
 function Get-RoamingSshKeys {param($Path) @($registered+$new)}
 foreach($name in 'Nano','NFC'){
     $script:recoverLabel=$name
