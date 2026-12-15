@@ -1,1 +1,22 @@
-[]
+[
+  {
+    "Alias": "core1",
+    "Address": "core1.gocbit.com",
+    "Port": 22,
+    "User": "tyler",
+    "Key": "Nano",
+    "Fingerprint": "SHA256:Y7WxfPgXN37X8FhrXzBUNaa8vLmaYnKm19BxHkUMOf0",
+    "State": "Verified",
+    "Updated": "2026-12-15T16:51:14.1854385Z"
+  },
+  {
+    "Alias": "core2",
+    "Address": "core2.gocbit.com",
+    "Port": 22,
+    "User": "tyler",
+    "Key": "Nano",
+    "Fingerprint": "SHA256:Y7WxfPgXN37X8FhrXzBUNaa8vLmaYnKm19BxHkUMOf0",
+    "State": "Verified",
+    "Updated": "2026-12-15T16:51:14.1854385Z"
+  }
+]
