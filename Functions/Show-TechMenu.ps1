@@ -1,4 +1,4 @@
-function Show-TechMenu {
+﻿function Show-TechMenu {
     <#
     .SYNOPSIS
         Interactive technician menu with arrow key navigation
@@ -167,6 +167,12 @@ function Show-TechMenu {
             Description = "HTTP, redirects and TLS certificate health"
             Command     = { Test-WebsiteCertificate }
             Icon        = "🌐"
+        }
+        @{
+            Name        = "QR Code Utility"
+            Description = "Decode QR images and copy OTP credentials"
+            Command     = { Start-CBITQRCodeUtility }
+            Icon        = "📷"
         }
     )
     

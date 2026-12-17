@@ -1,4 +1,4 @@
-# ══════════════════════════════════════════════════════════════════════════════
+﻿# ══════════════════════════════════════════════════════════════════════════════
 # Optimized Roaming PowerShell Profile with Auto-Sync
 # ══════════════════════════════════════════════════════════════════════════════
 # Optimization pass: 2026-04-10
@@ -176,6 +176,7 @@ if (Test-Path $functionsPath) {
         @{ Name = 'Manage-RoamingSsh';         File = 'Manage-RoamingSsh.ps1' }
         @{ Name = 'Test-ConnectionDoctor';     File = 'Test-ConnectionDoctor.ps1' }
         @{ Name = 'Test-WebsiteCertificate';   File = 'Test-WebsiteCertificate.ps1' }
+        @{ Name = 'Start-CBITQRCodeUtility'; File = 'QR-Code-Utility.ps1' }
         @{ Name = 'Start-Pulse';              File = 'Start-Pulse.ps1';             Aliases = 'pulse' }
         @{ Name = 'Test-EmailAuthentication'; File = 'Test-EmailAuthentication.ps1'; Aliases = 'Test-EmailDNS','Check-EmailDNS','Test-DMARC' }
         @{ Name = 'Test-Internet';            File = 'Test-Internet.ps1' }
